@@ -3,7 +3,6 @@
     "target": "ES2020",
     "lib": ["ES2020"],
     "module": "commonjs",
-    "rootDir": "./src",
     "outDir": "./dist",
     "strict": true,
     "moduleResolution": "node",
@@ -14,15 +13,15 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "baseUrl": "./src",
+    "baseUrl": "./",
     "paths": {
-      "@/*": ["*"],
-      "@/terminal/*": ["terminal/*"],
-      "@/ansi/*": ["ansi/*"],
-      "@/types/*": ["types/*"],
-      "@/services/*": ["services/*"]
+      "@/*": ["src/*"],
+      "@/terminal/*": ["src/terminal/*"],
+      "@/ansi/*": ["src/ansi/*"],
+      "@/types/*": ["src/types/*"],
+      "@/services/*": ["src/services/*"]
     }
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "../shared/**/*"],
   "exclude": ["node_modules", "dist"]
 } 

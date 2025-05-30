@@ -10,7 +10,7 @@ export interface TerminalMessage {
 }
 
 export interface TerminalResponse {
-  type: 'output' | 'error' | 'prompt' | 'clear' | 'disconnect';
+  type: 'output' | 'error' | 'prompt' | 'clear' | 'disconnect' | 'ansi_screen';
   data: string;
   ansi?: boolean;
   timestamp: number;

@@ -125,6 +125,24 @@ export class AnsiScreenManager {
       height: 25,
     });
 
+    // Registration Screen
+    screens.set('registration', {
+      id: 'registration',
+      name: 'User Registration',
+      content: this.createRegistrationScreen(),
+      width: 80,
+      height: 25,
+    });
+
+    // Registration Success Screen
+    screens.set('registration-success', {
+      id: 'registration-success',
+      name: 'Registration Success',
+      content: this.createRegistrationSuccessScreen(),
+      width: 80,
+      height: 25,
+    });
+
     // Main Menu Screen
     screens.set('mainmenu', {
       id: 'mainmenu',
@@ -141,16 +159,18 @@ export class AnsiScreenManager {
     return `\x1b[2J\x1b[H\x1b[1;33m
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║                                                                              ║
-║  ██████╗ ███████╗███╗   ██╗███████╗ ██████╗  █████╗ ██████╗ ███████╗         ║
-║  ██╔══██╗██╔════╝████╗  ██║██╔════╝██╔════╝ ██╔══██╗██╔══██╗██╔════╝         ║
-║  ██████╔╝█████╗  ██╔██╗ ██║█████╗  ██║  ███╗███████║██║  ██║█████╗           ║
-║  ██╔══██╗██╔══╝  ██║╚██╗██║██╔══╝  ██║   ██║██╔══██║██║  ██║██╔══╝           ║
-║  ██║  ██║███████╗██║ ╚████║███████╗╚██████╔╝██║  ██║██████╔╝███████╗         ║
-║  ╚═╝  ╚═╝╚══════╝╚═╝  ╚═══╝╚══════╝ ╚═════╝ ╚═╝  ╚═╝╚═════╝ ╚══════╝         ║
-║                                                                              ║
-║\x1b[1;36m                    B U L L E T I N   B O A R D   S Y S T E M\x1b[1;33m                    ║
-║                                                                              ║
-║\x1b[1;37m                        ░▒▓█ WELCOME TO THE PAST █▓▒░\x1b[1;33m                        ║
+║\x1b[1;32m                            ██████╗ ███████╗ ██████╗ \x1b[1;33m                           ║
+║\x1b[1;32m                            ██╔══██╗██╔════╝██╔════╝ \x1b[1;33m                           ║
+║\x1b[1;32m                            ██████╔╝█████╗  ██║  ███╗\x1b[1;33m                           ║
+║\x1b[1;32m                            ██╔══██╗██╔══╝  ██║   ██║\x1b[1;33m                           ║
+║\x1b[1;32m                            ██║  ██║███████╗╚██████╔╝\x1b[1;33m                           ║
+║\x1b[1;32m                            ╚═╝  ╚═╝╚══════╝ ╚═════╝ \x1b[1;33m                           ║
+║\x1b[1;35m                            ███╗   ██╗███████╗ ██████╗  █████╗ ██████╗ ███████╗\x1b[1;33m  ║
+║\x1b[1;35m                            ████╗  ██║██╔════╝██╔════╝ ██╔══██╗██╔══██╗██╔════╝\x1b[1;33m  ║
+║\x1b[1;35m                            ██╔██╗ ██║█████╗  ██║  ███╗███████║██║  ██║█████╗  \x1b[1;33m  ║
+║\x1b[1;35m                            ██║╚██╗██║██╔══╝  ██║   ██║██╔══██║██║  ██║██╔══╝  \x1b[1;33m  ║
+║\x1b[1;35m                            ██║ ╚████║███████╗╚██████╔╝██║  ██║██████╔╝███████╗\x1b[1;33m  ║
+║\x1b[1;35m                            ╚═╝  ╚═══╝╚══════╝ ╚═════╝ ╚═╝  ╚═╝╚═════╝ ╚══════╝\x1b[1;33m  ║
 ║                                                                              ║
 ║\x1b[1;32m                         Running RENEGADE BBS v1.0\x1b[1;33m                          ║
 ║\x1b[1;37m                            SysOp: ${(process.env.BBS_SYSOP || 'System Operator').padEnd(20)}\x1b[1;33m║
@@ -262,5 +282,65 @@ export class AnsiScreenManager {
       console.error(`Failed to save screen ${screen.id}:`, error);
       throw error;
     }
+  }
+
+  private createRegistrationScreen(): string {
+    return `\x1b[2J\x1b[H\x1b[1;36m
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                                                                              ║
+║\x1b[1;33m                          NEW USER REGISTRATION\x1b[1;36m                              ║
+║                                                                              ║
+║\x1b[1;37m  ╔══════════════════════════════════════════════════════════════════════╗\x1b[1;36m  ║
+║\x1b[1;37m  ║                                                                      ║\x1b[1;36m  ║
+║\x1b[1;37m  ║  \x1b[1;32mWelcome to RENEGADE BBS!\x1b[1;37m                                       ║\x1b[1;36m  ║
+║\x1b[1;37m  ║                                                                      ║\x1b[1;36m  ║
+║\x1b[1;37m  ║  You are about to create a new account on this BBS.                 ║\x1b[1;36m  ║
+║\x1b[1;37m  ║  Please follow the prompts to set up your user profile.             ║\x1b[1;36m  ║
+║\x1b[1;37m  ║                                                                      ║\x1b[1;36m  ║
+║\x1b[1;37m  ║  \x1b[1;33mUsername requirements:\x1b[1;37m                                          ║\x1b[1;36m  ║
+║\x1b[1;37m  ║  • 3-20 characters long                                             ║\x1b[1;36m  ║
+║\x1b[1;37m  ║  • Letters, numbers, underscore (_), and dash (-) only              ║\x1b[1;36m  ║
+║\x1b[1;37m  ║  • Must be unique                                                   ║\x1b[1;36m  ║
+║\x1b[1;37m  ║                                                                      ║\x1b[1;36m  ║
+║\x1b[1;37m  ║  \x1b[1;33mPassword requirements:\x1b[1;37m                                          ║\x1b[1;36m  ║
+║\x1b[1;37m  ║  • At least 6 characters long                                       ║\x1b[1;36m  ║
+║\x1b[1;37m  ║  • Choose something secure but memorable                            ║\x1b[1;36m  ║
+║\x1b[1;37m  ║                                                                      ║\x1b[1;36m  ║
+║\x1b[1;37m  ╚══════════════════════════════════════════════════════════════════════╝\x1b[1;36m  ║
+║                                                                              ║
+║\x1b[1;35m                         Press any key to begin...\x1b[1;36m                          ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+\x1b[0m`;
+  }
+
+  private createRegistrationSuccessScreen(): string {
+    return `\x1b[2J\x1b[H\x1b[1;32m
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                                                                              ║
+║\x1b[1;33m                          REGISTRATION SUCCESSFUL!\x1b[1;32m                           ║
+║                                                                              ║
+║\x1b[1;37m  ╔══════════════════════════════════════════════════════════════════════╗\x1b[1;32m  ║
+║\x1b[1;37m  ║                                                                      ║\x1b[1;32m  ║
+║\x1b[1;37m  ║  \x1b[1;33m🎉 Welcome to the RENEGADE BBS community! 🎉\x1b[1;37m                   ║\x1b[1;32m  ║
+║\x1b[1;37m  ║                                                                      ║\x1b[1;32m  ║
+║\x1b[1;37m  ║  Your account has been successfully created.                        ║\x1b[1;32m  ║
+║\x1b[1;37m  ║                                                                      ║\x1b[1;32m  ║
+║\x1b[1;37m  ║  \x1b[1;36mYou now have access to:\x1b[1;37m                                        ║\x1b[1;32m  ║
+║\x1b[1;37m  ║  • Message boards and forums                                        ║\x1b[1;32m  ║
+║\x1b[1;37m  ║  • File areas for downloading                                       ║\x1b[1;32m  ║
+║\x1b[1;37m  ║  • Door games and entertainment                                     ║\x1b[1;32m  ║
+║\x1b[1;37m  ║  • Chat with other users                                            ║\x1b[1;32m  ║
+║\x1b[1;37m  ║  • Customizable user profile                                       ║\x1b[1;32m  ║
+║\x1b[1;37m  ║                                                                      ║\x1b[1;32m  ║
+║\x1b[1;37m  ║  \x1b[1;33mTip:\x1b[1;37m Visit the Profile editor to customize your                 ║\x1b[1;32m  ║
+║\x1b[1;37m  ║  experience and add personal information!                           ║\x1b[1;32m  ║
+║\x1b[1;37m  ║                                                                      ║\x1b[1;32m  ║
+║\x1b[1;37m  ╚══════════════════════════════════════════════════════════════════════╝\x1b[1;32m  ║
+║                                                                              ║
+║\x1b[1;37m                    Press any key to continue to main menu...\x1b[1;32m               ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+\x1b[0m`;
   }
 } 

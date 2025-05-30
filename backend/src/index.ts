@@ -15,19 +15,20 @@ import type {
   ServerToClientEvents, 
   ClientToServerEvents 
 } from '../../shared/types';
+import { PrismaClient } from '@prisma/client';
 
 // Load environment variables
 dotenv.config();
 
-const PORT = process.env.PORT || 8080;
-const NODE_ENV = process.env.NODE_ENV || 'development';
+const { PORT = 8080, NODE_ENV = 'development' } = process.env;
 
 class RenegadeBBSServer {
   private app: express.Application;
   private server: ReturnType<typeof createServer>;
   private io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
-  private terminalSessionManager: TerminalSessionManager;
+  private terminalSessionManager!: TerminalSessionManager;
   private ansiScreenManager: AnsiScreenManager;
+  private prisma!: PrismaClient;
 
   constructor() {
     this.app = express();
@@ -42,15 +43,17 @@ class RenegadeBBSServer {
       allowEIO3: true,
     });
 
-    this.terminalSessionManager = new TerminalSessionManager(this.io);
     this.ansiScreenManager = new AnsiScreenManager();
   }
 
   async initialize(): Promise<void> {
     try {
       // Initialize database connection
-      await initializeDatabase();
+      this.prisma = await initializeDatabase();
       console.log('✓ Database connected successfully');
+
+      // Now create terminal session manager with Prisma client
+      this.terminalSessionManager = new TerminalSessionManager(this.io, this.prisma);
 
       // Initialize Redis connection
       await initializeRedis();

@@ -9,6 +9,10 @@ import type {
   BBSUser,
   TerminalSessionInfo
 } from '../../../shared/types';
+import { AuthService } from '../services/auth';
+import { PrismaClient } from '@prisma/client';
+
+type SessionState = 'initial' | 'login_username' | 'login_password' | 'registration_intro' | 'registration_username' | 'registration_password' | 'registration_confirm_password' | 'authenticated' | 'main_menu';
 
 interface TerminalSession {
   id: string;
@@ -23,14 +27,21 @@ interface TerminalSession {
   inputBuffer: string;
   cols: number;
   rows: number;
+  state: SessionState;
+  registrationData?: {
+    username?: string;
+    password?: string;
+  };
 }
 
 export class TerminalSessionManager {
   private sessions: Map<string, TerminalSession> = new Map();
   private io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
+  private authService: AuthService;
 
-  constructor(io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>) {
+  constructor(io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>, prisma: PrismaClient) {
     this.io = io;
+    this.authService = new AuthService(prisma);
   }
 
   createSession(socket: Socket<ClientToServerEvents, ServerToClientEvents>): void {
@@ -45,6 +56,7 @@ export class TerminalSessionManager {
       inputBuffer: '',
       cols: 80,
       rows: 25,
+      state: 'initial',
     };
 
     this.sessions.set(socket.id, session);
@@ -147,31 +159,39 @@ export class TerminalSessionManager {
       return;
     }
 
-    // TODO: Implement actual authentication
-    // For now, create a mock user
-    const mockUser: BBSUser = {
-      id: 'user_' + Date.now(),
-      username,
-      role: 'USER',
-      accessLevel: 1,
-      totalLogins: 1,
-      createdAt: new Date(),
-    };
-
-    session.user = mockUser;
+    // Use the new state-based authentication flow
+    session.registrationData = { username };
+    session.state = 'login_password';
     
-    // Send login confirmation
-    session.socket.emit('user:login', mockUser);
+    // Authenticate using the auth service
+    const result = await this.authService.authenticateUser(username, password);
     
-    // Send welcome message
-    this.sendResponse(session, {
-      type: 'output',
-      data: `\r\n\x1b[1;32mWelcome, ${username}!\x1b[0m\r\n`,
-      ansi: true,
-      timestamp: Date.now(),
-    });
+    if (result.success && result.user) {
+      session.user = result.user;
+      session.state = 'authenticated';
+      
+      // Send login confirmation
+      session.socket.emit('user:login', result.user);
+      
+      // Send welcome message
+      this.sendResponse(session, {
+        type: 'output',
+        data: `\r\n\x1b[1;32mWelcome back, ${result.user.username}!\x1b[0m\r\n`,
+        ansi: true,
+        timestamp: Date.now(),
+      });
 
-    console.log(`User logged in: ${username} (${sessionId})`);
+      this.showMainMenu(session);
+    } else {
+      this.sendResponse(session, {
+        type: 'output',
+        data: `\r\n\x1b[1;31mLogin failed: ${result.error}\x1b[0m\r\n`,
+        ansi: true,
+        timestamp: Date.now(),
+      });
+    }
+
+    console.log(`User login attempt: ${username} (${sessionId}) - ${result.success ? 'Success' : 'Failed'}`);
   }
 
   handleLogout(sessionId: string): void {
@@ -264,13 +284,26 @@ export class TerminalSessionManager {
   private addToInputBuffer(session: TerminalSession, char: string): void {
     session.inputBuffer += char;
     
-    // Echo the character back to the terminal
-    this.sendResponse(session, {
-      type: 'output',
-      data: char,
-      ansi: false,
-      timestamp: Date.now(),
-    });
+    // Check if we're in a password field - don't echo
+    if (session.state === 'login_password' || 
+        session.state === 'registration_password' || 
+        session.state === 'registration_confirm_password') {
+      // Echo asterisk for password fields
+      this.sendResponse(session, {
+        type: 'output',
+        data: '*',
+        ansi: false,
+        timestamp: Date.now(),
+      });
+    } else {
+      // Echo the character back to the terminal for normal input
+      this.sendResponse(session, {
+        type: 'output',
+        data: char,
+        ansi: false,
+        timestamp: Date.now(),
+      });
+    }
   }
 
   private handleBackspace(session: TerminalSession): void {
@@ -291,21 +324,370 @@ export class TerminalSessionManager {
     const input = session.inputBuffer.trim();
     session.inputBuffer = '';
 
-    // Send newline
+    // Send newline (except for password fields)
+    if (session.state !== 'login_password' && session.state !== 'registration_password' && session.state !== 'registration_confirm_password') {
+      this.sendResponse(session, {
+        type: 'output',
+        data: '\r\n',
+        ansi: false,
+        timestamp: Date.now(),
+      });
+    } else {
+      // For password fields, just send newline without echo
+      this.sendResponse(session, {
+        type: 'output',
+        data: '\r\n',
+        ansi: false,
+        timestamp: Date.now(),
+      });
+    }
+
+    // Handle state-based input processing
+    this.handleStateInput(session, input);
+  }
+
+  private async handleStateInput(session: TerminalSession, input: string): Promise<void> {
+    switch (session.state) {
+      case 'initial':
+        await this.handleInitialInput(session, input);
+        break;
+      case 'login_username':
+        await this.handleLoginUsername(session, input);
+        break;
+      case 'login_password':
+        await this.handleLoginPassword(session, input);
+        break;
+      case 'registration_intro':
+        await this.handleRegistrationIntro(session, input);
+        break;
+      case 'registration_username':
+        await this.handleRegistrationUsername(session, input);
+        break;
+      case 'registration_password':
+        await this.handleRegistrationPassword(session, input);
+        break;
+      case 'registration_confirm_password':
+        await this.handleRegistrationConfirmPassword(session, input);
+        break;
+      case 'authenticated':
+      case 'main_menu':
+        this.processSimpleCommand(session, input);
+        break;
+      default:
+        this.showPrompt(session);
+    }
+  }
+
+  private async handleInitialInput(session: TerminalSession, input: string): Promise<void> {
+    if (!input) {
+      this.showPrompt(session);
+      return;
+    }
+
+    const command = input.toLowerCase();
+    switch (command) {
+      case 'help':
+      case '?':
+        this.showHelp(session);
+        break;
+      case 'who':
+      case 'users':
+        this.showOnlineUsers(session);
+        break;
+      case 'time':
+        this.showTime(session);
+        break;
+      case 'clear':
+      case 'cls':
+        this.clearScreen(session);
+        break;
+      case 'login':
+        this.promptLogin(session);
+        break;
+      case 'new':
+        this.startRegistrationFlow(session);
+        break;
+      case 'quit':
+      case 'exit':
+        this.disconnect(session);
+        break;
+      default:
+        this.sendResponse(session, {
+          type: 'output',
+          data: `\x1b[1;31mUnknown command: ${command}\x1b[0m\r\nType 'help' for available commands.\r\n`,
+          ansi: true,
+          timestamp: Date.now(),
+        });
+        this.showPrompt(session);
+        break;
+    }
+  }
+
+  private startLoginFlow(session: TerminalSession): void {
+    if (session.user) {
+      this.sendResponse(session, {
+        type: 'output',
+        data: `\x1b[1;33mYou are already logged in as ${session.user.username}\x1b[0m\r\n\r\n`,
+        ansi: true,
+        timestamp: Date.now(),
+      });
+      this.showPrompt(session);
+      return;
+    }
+
+    session.state = 'login_username';
     this.sendResponse(session, {
       type: 'output',
-      data: '\r\n',
+      data: '\x1b[2J\x1b[H\x1b[1;36m╔══════════════════════════════════════════════════════════════════════════════╗\r\n║\x1b[1;33m                              LOGIN TO RENEGADE BBS\x1b[1;36m                           ║\r\n╚══════════════════════════════════════════════════════════════════════════════╝\x1b[0m\r\n\r\nUsername: ',
+      ansi: true,
+      timestamp: Date.now(),
+    });
+  }
+
+  private async handleLoginUsername(session: TerminalSession, username: string): Promise<void> {
+    if (!username) {
+      this.sendResponse(session, {
+        type: 'output',
+        data: 'Username: ',
+        ansi: false,
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    if (username.toLowerCase() === 'new') {
+      this.startRegistrationFlow(session);
+      return;
+    }
+
+    session.registrationData = { username };
+    session.state = 'login_password';
+    this.sendResponse(session, {
+      type: 'output',
+      data: 'Password: ',
       ansi: false,
       timestamp: Date.now(),
     });
+  }
 
-    if (input) {
-      // Process the command
-      this.processSimpleCommand(session, input);
+  private async handleLoginPassword(session: TerminalSession, password: string): Promise<void> {
+    if (!session.registrationData?.username) {
+      this.startLoginFlow(session);
+      return;
+    }
+
+    const result = await this.authService.authenticateUser(session.registrationData.username, password);
+    
+    if (result.success && result.user) {
+      session.user = result.user;
+      session.state = 'authenticated';
+      
+      // Send login success message
+      this.sendResponse(session, {
+        type: 'output',
+        data: `\r\n\x1b[1;32mWelcome back, ${result.user.username}!\x1b[0m\r\n\r\n`,
+        ansi: true,
+        timestamp: Date.now(),
+      });
+
+      // Send user login event
+      session.socket.emit('user:login', result.user);
+      
+      this.showMainMenu(session);
     } else {
-      // Show prompt again
+      this.sendResponse(session, {
+        type: 'output',
+        data: `\r\n\x1b[1;31mLogin failed: ${result.error}\x1b[0m\r\n\r\n`,
+        ansi: true,
+        timestamp: Date.now(),
+      });
+      
+      session.registrationData = undefined;
+      session.state = 'initial';
       this.showPrompt(session);
     }
+  }
+
+  private startRegistrationFlow(session: TerminalSession): void {
+    session.state = 'registration_intro';
+    session.registrationData = {};
+    
+    // Show registration intro screen
+    this.sendResponse(session, {
+      type: 'ansi_screen',
+      data: 'registration',
+      ansi: true,
+      timestamp: Date.now(),
+    });
+  }
+
+  private async handleRegistrationIntro(session: TerminalSession, input: string): Promise<void> {
+    // Any key continues from intro
+    session.state = 'registration_username';
+    this.sendResponse(session, {
+      type: 'output',
+      data: '\x1b[2J\x1b[H\x1b[1;36m╔══════════════════════════════════════════════════════════════════════════════╗\r\n║\x1b[1;33m                          NEW USER REGISTRATION\x1b[1;36m                              ║\r\n╚══════════════════════════════════════════════════════════════════════════════╝\x1b[0m\r\n\r\nEnter your desired username (3-20 characters, letters/numbers/underscore/dash only):\r\nUsername: ',
+      ansi: true,
+      timestamp: Date.now(),
+    });
+  }
+
+  private async handleRegistrationUsername(session: TerminalSession, username: string): Promise<void> {
+    if (!username) {
+      this.sendResponse(session, {
+        type: 'output',
+        data: 'Username: ',
+        ansi: false,
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    // Basic validation
+    if (username.length < 3 || username.length > 20) {
+      this.sendResponse(session, {
+        type: 'output',
+        data: '\x1b[1;31mUsername must be 3-20 characters long.\x1b[0m\r\nUsername: ',
+        ansi: true,
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    if (!/^[a-zA-Z0-9_-]+$/.test(username)) {
+      this.sendResponse(session, {
+        type: 'output',
+        data: '\x1b[1;31mUsername can only contain letters, numbers, underscore, and dash.\x1b[0m\r\nUsername: ',
+        ansi: true,
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    // Check availability
+    const isAvailable = await this.authService.isUsernameAvailable(username);
+    if (!isAvailable) {
+      this.sendResponse(session, {
+        type: 'output',
+        data: '\x1b[1;31mUsername already taken. Choose another.\x1b[0m\r\nUsername: ',
+        ansi: true,
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    session.registrationData!.username = username;
+    session.state = 'registration_password';
+    this.sendResponse(session, {
+      type: 'output',
+      data: '\r\nEnter your password (at least 6 characters):\r\nPassword: ',
+      ansi: true,
+      timestamp: Date.now(),
+    });
+  }
+
+  private async handleRegistrationPassword(session: TerminalSession, password: string): Promise<void> {
+    if (!password) {
+      this.sendResponse(session, {
+        type: 'output',
+        data: 'Password: ',
+        ansi: false,
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    if (password.length < 6) {
+      this.sendResponse(session, {
+        type: 'output',
+        data: '\r\n\x1b[1;31mPassword must be at least 6 characters long.\x1b[0m\r\nPassword: ',
+        ansi: true,
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    session.registrationData!.password = password;
+    session.state = 'registration_confirm_password';
+    this.sendResponse(session, {
+      type: 'output',
+      data: '\r\nConfirm your password:\r\nConfirm Password: ',
+      ansi: true,
+      timestamp: Date.now(),
+    });
+  }
+
+  private async handleRegistrationConfirmPassword(session: TerminalSession, confirmPassword: string): Promise<void> {
+    if (!confirmPassword) {
+      this.sendResponse(session, {
+        type: 'output',
+        data: 'Confirm Password: ',
+        ansi: false,
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    if (confirmPassword !== session.registrationData!.password) {
+      this.sendResponse(session, {
+        type: 'output',
+        data: '\r\n\x1b[1;31mPasswords do not match. Try again.\x1b[0m\r\n\r\nPassword: ',
+        ansi: true,
+        timestamp: Date.now(),
+      });
+      session.state = 'registration_password';
+      session.registrationData!.password = undefined;
+      return;
+    }
+
+    // Create the user
+    const result = await this.authService.registerUser(
+      session.registrationData!.username!,
+      session.registrationData!.password!
+    );
+
+    if (result.success && result.user) {
+      session.user = result.user;
+      session.state = 'authenticated';
+      session.registrationData = undefined;
+
+      // Show success screen
+      this.sendResponse(session, {
+        type: 'ansi_screen',
+        data: 'registration-success',
+        ansi: true,
+        timestamp: Date.now(),
+      });
+
+      // Send user login event
+      session.socket.emit('user:login', result.user);
+
+      // Wait for key press then show main menu
+      setTimeout(() => {
+        this.showMainMenu(session);
+      }, 3000);
+    } else {
+      this.sendResponse(session, {
+        type: 'output',
+        data: `\r\n\x1b[1;31mRegistration failed: ${result.error}\x1b[0m\r\n\r\n`,
+        ansi: true,
+        timestamp: Date.now(),
+      });
+      
+      session.registrationData = undefined;
+      session.state = 'initial';
+      this.showPrompt(session);
+    }
+  }
+
+  private showMainMenu(session: TerminalSession): void {
+    session.state = 'main_menu';
+    this.sendResponse(session, {
+      type: 'ansi_screen',
+      data: 'mainmenu',
+      ansi: true,
+      timestamp: Date.now(),
+    });
   }
 
   private processSimpleCommand(session: TerminalSession, input: string): void {
@@ -405,6 +787,7 @@ export class TerminalSessionManager {
       `  time        - Show current time\r\n` +
       `  clear, cls  - Clear screen\r\n` +
       `  login       - Login to BBS\r\n` +
+      `  new         - Create new user account\r\n` +
       `  logout      - Logout from BBS\r\n` +
       `  quit, exit  - Disconnect from BBS\r\n\r\n`;
 
@@ -467,14 +850,8 @@ export class TerminalSessionManager {
       return;
     }
 
-    this.sendResponse(session, {
-      type: 'output',
-      data: '\x1b[1;32mLogin to RENEGADE BBS\x1b[0m\r\nUsername: ',
-      ansi: true,
-      timestamp: Date.now(),
-    });
-
-    // TODO: Implement proper login flow
+    // Use the new state-based login flow
+    this.startLoginFlow(session);
   }
 
   private disconnect(session: TerminalSession): void {
