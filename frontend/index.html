@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RENEGADE BBS - Terminal</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    body {
+      background: #000;
+      color: #fff;
+      font-family: 'Perfect DOS VGA 437', 'IBM VGA', 'Consolas', 'Monaco', 'Lucida Console', monospace;
+      height: 100vh;
+      width: 100vw;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+    }
+
+    #terminal-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #000;
+      width: 100vw;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      border: none;
+      outline: none;
+    }
+
+    #terminal {
+      height: 100vh;
+      width: 100vw;
+      margin: 0;
+      padding: 0;
+      border: none;
+      outline: none;
+    }
+
+    /* xterm.js styling overrides for full-screen retro look */
+    .xterm {
+      font-feature-settings: "liga" 0;
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      user-select: none;
+      -ms-user-select: none;
+      -webkit-user-select: none;
+      width: 100vw !important;
+      height: 100vh !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: none !important;
+      outline: none !important;
+    }
+
+    .xterm.focus,
+    .xterm:focus {
+      outline: none;
+    }
+
+    .xterm .xterm-helpers {
+      position: absolute;
+      top: 0;
+      z-index: 5;
+    }
+
+    .xterm .xterm-helper-textarea {
+      padding: 0;
+      border: 0;
+      margin: 0;
+      position: absolute;
+      opacity: 0;
+      left: -9999em;
+      top: 0;
+      width: 0;
+      height: 0;
+      z-index: -5;
+      white-space: nowrap;
+      overflow: hidden;
+      resize: none;
+    }
+
+    .xterm .composition-view {
+      background: #000;
+      color: #fff;
+      display: none;
+      position: absolute;
+      white-space: nowrap;
+      z-index: 1;
+    }
+
+    .xterm .composition-view.active {
+      display: block;
+    }
+
+    /* Force xterm viewport to fill entire screen */
+    .xterm .xterm-viewport {
+      background-color: #000 !important;
+      overflow-y: hidden !important;
+      overflow-x: hidden !important;
+      cursor: default;
+      position: fixed !important;
+      right: 0 !important;
+      left: 0 !important;
+      top: 0 !important;
+      bottom: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: none !important;
+    }
+
+    /* Force xterm screen to fill viewport */
+    .xterm .xterm-screen {
+      position: relative;
+      width: 100vw !important;
+      height: 100vh !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+
+    .xterm .xterm-screen canvas {
+      position: absolute;
+      left: 0;
+      top: 0;
+    }
+
+    .xterm .xterm-scroll-area {
+      visibility: hidden;
+    }
+
+    .xterm-char-measure-element {
+      display: inline-block;
+      visibility: hidden;
+      position: absolute;
+      top: 0;
+      left: -9999em;
+      line-height: normal;
+    }
+
+    .xterm.enable-mouse-events {
+      cursor: default;
+    }
+
+    .xterm.xterm-cursor-pointer {
+      cursor: pointer;
+    }
+
+    .xterm.column-select.focus {
+      cursor: crosshair;
+    }
+
+    .xterm .xterm-accessibility,
+    .xterm .xterm-message {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      right: 0;
+      z-index: 10;
+      color: transparent;
+    }
+
+    .xterm .live-region {
+      position: absolute;
+      left: -9999px;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+
+    /* Connection status indicator - moved to be more discrete */
+    #connection-status {
+      position: fixed;
+      top: 5px;
+      right: 5px;
+      background: rgba(255, 0, 0, 0.7);
+      color: white;
+      padding: 2px 6px;
+      border-radius: 2px;
+      font-size: 10px;
+      display: none;
+      z-index: 1000;
+      font-family: 'Perfect DOS VGA 437', 'IBM VGA', 'Consolas', 'Monaco', monospace;
+    }
+
+    #connection-status.connected {
+      background: rgba(0, 255, 0, 0.7);
+    }
+
+    /* Loading screen */
+    #loading {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: #0f0;
+      font-size: 16px;
+      z-index: 999;
+      font-family: 'Perfect DOS VGA 437', 'IBM VGA', 'Consolas', 'Monaco', monospace;
+      text-align: center;
+    }
+
+    /* Ensure no scrollbars appear anywhere */
+    html {
+      overflow: hidden;
+    }
+    
+    body {
+      overflow: hidden;
+    }
+    
+    /* Hide any potential scrollbars in xterm */
+    .xterm-viewport::-webkit-scrollbar {
+      display: none;
+    }
+    
+    .xterm-viewport {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="connection-status">Disconnected</div>
+  <div id="loading">Initializing Terminal...</div>
+  <div id="terminal-container">
+    <div id="terminal"></div>
+  </div>
+  
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html> 

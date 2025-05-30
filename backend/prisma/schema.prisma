@@ -1,0 +1,64 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  username      String   @unique
+  passwordHash  String   @map("password_hash")
+  role          UserRole @default(USER)
+  accessLevel   Int      @default(1) @map("access_level") // 1-26 BBS access levels
+  lastLogin     DateTime? @map("last_login")
+  totalLogins   Int      @default(0) @map("total_logins")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  // User profile information
+  profile       UserProfile?
+  
+  // Terminal sessions
+  sessions      TerminalSession[]
+
+  @@map("users")
+}
+
+model UserProfile {
+  id        String  @id @default(cuid())
+  userId    String  @unique @map("user_id")
+  realName  String? @map("real_name")
+  location  String?
+  phone     String?
+  bio       String?
+  signature String?
+  ansiAvatar String? @map("ansi_avatar")
+  
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model TerminalSession {
+  id           String    @id @default(cuid())
+  userId       String?   @map("user_id")
+  sessionId    String    @unique @map("session_id") // Socket.io session ID
+  loginTime    DateTime  @default(now()) @map("login_time")
+  lastActivity DateTime  @default(now()) @map("last_activity")
+  ipAddress    String?   @map("ip_address")
+  userAgent    String?   @map("user_agent")
+  isActive     Boolean   @default(true) @map("is_active")
+  
+  user         User?     @relation(fields: [userId], references: [id])
+
+  @@map("terminal_sessions")
+}
+
+enum UserRole {
+  USER
+  MODERATOR
+  SYSOP
+} 
